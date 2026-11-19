@@ -67,6 +67,19 @@ const ANTHROPIC_UDP_RULES = ANTHROPIC_MATCHERS.map(
   (matcher) => `AND,((NETWORK,UDP),(${matcher})),REJECT`,
 );
 
+// Global Unity hosts. Hong Kong, Macau, and mainland exits are redirected to the
+// China site and CDN, so these go through Proxy. The China suffixes are
+// rejected above the proxy rules so a 302 cannot finish the download there.
+// Hub, editor downloads, login, and the Asset Store sit under unity.com and
+// unity3d.com. Shared hosts such as google.com and microsoft.com stay out.
+const UNITY_PROXY_DOMAINS = [
+  "unity.com",
+  "unity3d.com",
+  "unity3dusercontent.com",
+  "plasticscm.com",
+];
+const UNITY_REJECT_DOMAINS = ["unity.cn", "unitychina.cn", "u3d.cn"];
+
 function yamlQuote(value) {
   return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
@@ -98,7 +111,7 @@ function resolveFlag(url, env, queryName, envName) {
 }
 
 // DNS_URL holds one or more resolver URLs separated by commas or whitespace.
-// The "#Anthropic" suffix is appended to each one for Claude's domains, so a
+// A "#Anthropic" or "#Proxy" suffix is appended for Claude and Unity, so a
 // URL must not carry its own "#..." part.
 export function parseDnsUrls(value) {
   const urls = String(value ?? "")
@@ -121,18 +134,32 @@ export function parseDnsUrls(value) {
   return urls;
 }
 
+function buildGroupDnsPolicy(keys, group, dnsUrls) {
+  const viaGroup = dnsUrls.map((url) => `${url}#${group}`);
+  return keys
+    .map((key) => `    ${yamlQuote(key)}:\n${yamlList(viaGroup, 6)}`)
+    .join("\n");
+}
+
 function buildAnthropicDnsPolicy(dnsUrls) {
   // Keyword-only telemetry matches have no fixed DNS zone. CONNECT requests
   // still pass their hostname to Webshare for remote resolution.
-  const viaAnthropic = dnsUrls.map((url) => `${url}#Anthropic`);
-  return ANTHROPIC_MATCHERS.flatMap((matcher) => {
+  const keys = ANTHROPIC_MATCHERS.flatMap((matcher) => {
     const [type, domain] = matcher.split(",");
-    const key = type === "GEOSITE" ? `geosite:${domain}`
-      : type === "DOMAIN" ? domain
-      : type === "DOMAIN-SUFFIX" ? `+.${domain}`
-      : null;
-    return key ? [`    ${yamlQuote(key)}:\n${yamlList(viaAnthropic, 6)}`] : [];
-  }).join("\n");
+    if (type === "GEOSITE") return [`geosite:${domain}`];
+    if (type === "DOMAIN") return [domain];
+    if (type === "DOMAIN-SUFFIX") return [`+.${domain}`];
+    return [];
+  });
+  return buildGroupDnsPolicy(keys, "Anthropic", dnsUrls);
+}
+
+function buildUnityDnsPolicy(dnsUrls) {
+  return buildGroupDnsPolicy(
+    UNITY_PROXY_DOMAINS.map((domain) => `+.${domain}`),
+    "Proxy",
+    dnsUrls,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -453,6 +480,7 @@ ${yamlList(dnsUrls, 4)}
 ${yamlList(dnsUrls, 4)}
   nameserver-policy:
 ${buildAnthropicDnsPolicy(dnsUrls)}
+${buildUnityDnsPolicy(dnsUrls)}
 ${sniffer}
 proxy-providers:
   webshare-provider:
@@ -474,6 +502,8 @@ ${ANTHROPIC_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
   - GEOSITE,anthropic,Anthropic
 ${ANTHROPIC_EXTRA_RULES.map((rule) => `  - ${rule}`).join("\n")}
   - GEOSITE,google-gemini,Proxy${appleRule}
+${UNITY_REJECT_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},REJECT`).join("\n")}
+${UNITY_PROXY_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
   - MATCH,DIRECT
 `;
 }

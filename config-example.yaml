@@ -57,7 +57,7 @@ dns:
     - 8.8.8.8
   # OPTIONAL (custom DNS): replace both resolvers below, and every resolver in
   # nameserver-policy, with your own, e.g. "https://dns.nextdns.io/<profile-id>/<device-name>".
-  # Keep the "#Anthropic" suffix in nameserver-policy.
+  # Keep the "#Anthropic" and "#Proxy" suffixes in nameserver-policy.
   nameserver:
     - "https://cloudflare-dns.com/dns-query"
     - "https://dns.google/dns-query"
@@ -90,6 +90,19 @@ dns:
     "cdn.usefathom.com":
       - "https://cloudflare-dns.com/dns-query#Anthropic"
       - "https://dns.google/dns-query#Anthropic"
+    # Resolve global Unity names through the Proxy group.
+    "+.unity.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.unity3d.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.unity3dusercontent.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.plasticscm.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
 
 # Recover hostnames when apps connect by real IP (VPN DNS, Tailscale DNS, DoH).
 sniffer:
@@ -178,4 +191,15 @@ rules:
   # - DOMAIN-SUFFIX,apple-relay.cloudflare.com,Proxy
   # - DOMAIN-SUFFIX,apple-relay.fastly-edge.com,Proxy
   # - DOMAIN-SUFFIX,cp4.cloudflare.com,Proxy
+  # Hong Kong, Macau, and mainland exits are redirected to the China CDN.
+  # Reject those hosts so a 302 cannot finish there, and send the global
+  # hosts through Proxy. Pick a Proxy node outside that region, and use
+  # Tun Mode so Unity Hub and the Editor actually use it.
+  - DOMAIN-SUFFIX,unity.cn,REJECT
+  - DOMAIN-SUFFIX,unitychina.cn,REJECT
+  - DOMAIN-SUFFIX,u3d.cn,REJECT
+  - DOMAIN-SUFFIX,unity.com,Proxy
+  - DOMAIN-SUFFIX,unity3d.com,Proxy
+  - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy
+  - DOMAIN-SUFFIX,plasticscm.com,Proxy
   - MATCH,DIRECT

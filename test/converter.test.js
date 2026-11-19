@@ -201,6 +201,27 @@ test("Claude UDP is rejected before HTTP proxy rules", async () => {
   }
 });
 
+test("Unity global hosts use Proxy and China hosts are rejected first", async () => {
+  const yaml = await configText("/config.yaml");
+  const rules = rulesOf(yaml);
+  const match = rules.indexOf("MATCH,DIRECT");
+  const unityProxy = rules.indexOf("DOMAIN-SUFFIX,unity3d.com,Proxy");
+  const chinaReject = rules.indexOf("DOMAIN-SUFFIX,unitychina.cn,REJECT");
+
+  assert.ok(rules.indexOf("DOMAIN-SUFFIX,unity.com,Proxy") < match);
+  assert.ok(unityProxy < match);
+  assert.ok(chinaReject >= 0 && chinaReject < unityProxy);
+  assert.ok(rules.indexOf("DOMAIN-SUFFIX,u3d.cn,REJECT") < unityProxy);
+  assert.ok(rules.indexOf("DOMAIN-SUFFIX,unity.cn,REJECT") < unityProxy);
+  assert.ok(rules.includes("DOMAIN-SUFFIX,unity3dusercontent.com,Proxy"));
+  assert.ok(rules.includes("DOMAIN-SUFFIX,plasticscm.com,Proxy"));
+  assert.ok(!rules.some((rule) => rule.includes("google.com")));
+  assert.match(
+    yaml,
+    /"\+\.unity3d\.com":\n {6}- "https:\/\/cloudflare-dns\.com\/dns-query#Proxy"\n {6}- "https:\/\/dns\.google\/dns-query#Proxy"\n/,
+  );
+});
+
 test("the profile points its provider at /webshare.yaml with the same token", async () => {
   const yaml = await configText("/config.yaml?apple=1");
   assert.match(yaml, /url: "https:\/\/proxy\.example\/webshare\.yaml\?token=access-secret"\n/);

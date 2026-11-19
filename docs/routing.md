@@ -4,7 +4,8 @@ How `/config.yaml` decides what goes through Webshare, and how to change it.
 
 ## Default rules
 
-The profile proxies AI services only and sends everything else direct:
+The profile proxies AI services and Unity's global hosts. China Unity hosts are
+rejected. Everything else goes direct:
 
 ```yaml
 rules:
@@ -16,6 +17,13 @@ rules:
   # ...Claude extras (below)
   - GEOSITE,google-gemini,Proxy
   # ...Apple Intelligence rules, if enabled
+  - DOMAIN-SUFFIX,unity.cn,REJECT
+  - DOMAIN-SUFFIX,unitychina.cn,REJECT
+  - DOMAIN-SUFFIX,u3d.cn,REJECT
+  - DOMAIN-SUFFIX,unity.com,Proxy
+  - DOMAIN-SUFFIX,unity3d.com,Proxy
+  - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy
+  - DOMAIN-SUFFIX,plasticscm.com,Proxy
   - MATCH,DIRECT
 ```
 
@@ -42,7 +50,7 @@ per-country groups, and nothing switches servers behind your back.
 
 `Anthropic` starts on `Proxy`, so Claude uses whichever node `Proxy` uses. Pick a
 specific node in `Anthropic` to pin Claude to that exit IP. You can then switch
-`Proxy` for ChatGPT or Gemini without moving Claude.
+`Proxy` for ChatGPT, Gemini, or Unity without moving Claude.
 
 A fixed exit matters most on datacenter proxies, where frequent IP changes look
 unusual. Node names contain the IP, so a pinned node keeps the same IP across
@@ -127,6 +135,56 @@ it can't reach.
 - Proxying NTP doesn't change your timezone. NTP is UDP, which these nodes can't
   carry, and it syncs UTC, not the system timezone. If an app reports a timezone
   you don't want, launch it with `TZ` set, e.g. `TZ=Asia/Singapore claude`.
+
+## Unity from Hong Kong
+
+Hong Kong, Macau, and mainland addresses are treated as Greater China. A
+connection to `download.unity3d.com` from one of those addresses is answered
+with a redirect to `download.unitychina.cn`, and `unity.com` is sent to
+`unity.cn`. Hub then downloads a China (`c1`) build, or validation fails
+because that CDN does not have the global file. The global Asset Store is
+`assetstore.unity.com` and `kharma.unity3d.com`. The China store is
+`assetstore.u3d.cn`.
+
+There is no `GEOSITE,unity`. The global hosts that matter all sit under four
+suffixes, which are sent to `Proxy`:
+
+| Suffix | What it covers |
+| --- | --- |
+| `unity.com` | Website, Unity ID, package registry and package CDN |
+| `unity3d.com` | Editor downloads, Hub installer and release list, license, Asset Store API (`kharma.unity3d.com`) |
+| `unity3dusercontent.com` | Asset Store file downloads |
+| `plasticscm.com` | Unity Version Control |
+
+`unity.cn`, `unitychina.cn` (including `download.unitychina.cn`), and `u3d.cn`
+(including `assetstore.u3d.cn`) are `REJECT`, and those rules sit above the
+Unity proxy rules. A redirect cannot finish on the China CDN. `unityedu.cn` and
+`multiplay.cn` are left alone.
+
+`google.com`, `microsoft.com`, `aka.ms`, and the other shared hosts in Unity's
+own proxy-exception list are not proxied. A `DOMAIN-KEYWORD,unity` rule would
+also match unrelated names.
+
+The redirect is chosen from the TCP source IP. Pick a `Proxy` node outside
+Hong Kong, Macau, and mainland China. A Hong Kong Webshare address still gets
+the redirect. Lookups for the four suffixes go through that same group
+(`nameserver-policy` with `#Proxy`).
+
+Use **Tun Mode** for Unity Hub and the Editor. They often ignore the system
+proxy, so System Proxy alone still lets Hub download as your Hong Kong address.
+The website follows System Proxy.
+
+Editor installers are about 2 GB and count against the Webshare quota. Unity
+UDP (Relay, voice) is not rejected and stays `DIRECT`, because these HTTP nodes
+cannot carry it and those features do not fall back to TCP the way a browser does.
+
+A proxy does not change an organization whose dashboard region is already
+Greater China. Opening the global store does not depend on that. Purchases
+from that organization can still be limited.
+
+After you redeploy, update the profile. In **Connections**, `download.unity3d.com`
+and `assetstore.unity.com` should show the `Proxy` node, and
+`download.unitychina.cn` should show `REJECT`.
 
 ## Changing the rules
 

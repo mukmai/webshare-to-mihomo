@@ -28,13 +28,18 @@ your access token are stored as Cloudflare secrets, never in the code.
 
 ## What the profile does
 
-- **Proxies only AI services** (OpenAI/ChatGPT, Anthropic/Claude, Google Gemini).
-  Everything else goes `DIRECT`, which saves your Webshare bandwidth.
+- **Proxies AI services and global Unity.** OpenAI/ChatGPT, Google Gemini, and
+  Unity's global hosts (`unity.com`, `unity3d.com`, the Asset Store files, and
+  Plastic SCM) use `Proxy`. Claude uses `Anthropic`. China Unity hosts are
+  rejected so a Hong Kong address is not sent to the China CDN or site.
+  Everything else goes `DIRECT`.
 - **One profile for every app:** Clash Verge Rev on Windows and macOS and Stash
   on iOS all import the same URL.
-- **Two selector groups:** `Proxy` for ChatGPT and Gemini, and `Anthropic` for Claude.
-  You pick the servers yourself, with no automatic switching. `Anthropic` follows
-  `Proxy` until you pin it to one exit IP.
+- **Two selector groups:** `Proxy` for ChatGPT, Gemini, and Unity, and `Anthropic`
+  for Claude. You pick the servers yourself, with no automatic switching.
+  `Anthropic` follows `Proxy` until you pin it to one exit IP. For Unity Hub
+  downloads and the Asset Store, pick a `Proxy` node outside Hong Kong, Macau,
+  and mainland China, and turn on Tun Mode. See [docs/routing.md](docs/routing.md).
 - **Stable node names:** each node is named by its IP, so a pinned node keeps its
   exit IP when Webshare replaces other proxies.
 - **Leak guards:** rejects Claude's QUIC/UDP (HTTP proxies can't carry it, so
