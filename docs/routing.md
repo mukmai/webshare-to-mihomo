@@ -22,6 +22,7 @@ rules:
   - DOMAIN-SUFFIX,u3d.cn,REJECT
   - DOMAIN-SUFFIX,cdn-china.unity.com,REJECT
   - DOMAIN-KEYWORD,unity-assetstore,Proxy
+  - DOMAIN-SUFFIX,storage.googleapis.com,Proxy
   - DOMAIN-SUFFIX,unity.com,Proxy
   - DOMAIN-SUFFIX,unity3d.com,Proxy
   - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy
@@ -149,12 +150,12 @@ because that CDN does not have the global file.
 The global Asset Store page is `assetstore.unity.com`, which `unity.com`
 already covers, along with `kharma.unity3d.com`, `assetstore.unity3d.com`, and
 the image CDNs `assetstorev1-prd-cdn.unity3d.com` and
-`assetstorev2-prd-cdn.unity3d.com`. The store also loads files from Google
-Cloud buckets whose names contain `unity-assetstore`, such as
-`unity-assetstorev2-prd.storage.googleapis.com`. That host is not under
-`unity.com`, so a `DOMAIN-KEYWORD,unity-assetstore` rule sends it to `Proxy`
-without sending the rest of `storage.googleapis.com`. The China store is
-`assetstore.u3d.cn`.
+`assetstorev2-prd-cdn.unity3d.com`. The store also loads files from Google Cloud. A bucket hostname such as
+`unity-assetstorev2-prd.storage.googleapis.com` contains `unity-assetstore`.
+A package click instead requests `https://storage.googleapis.com/<bucket>/...`,
+so the hostname is only `storage.googleapis.com` and the keyword never matches.
+That host is sent to `Proxy`. Other Google domains stay direct. The China store
+is `assetstore.u3d.cn`.
 
 There is no `GEOSITE,unity`. The global hosts are:
 
@@ -164,7 +165,8 @@ There is no `GEOSITE,unity`. The global hosts are:
 | `DOMAIN-SUFFIX,unity3d.com` | Editor downloads, Hub, license, `kharma.unity3d.com`, Asset Store CDNs |
 | `DOMAIN-SUFFIX,unity3dusercontent.com` | Asset Store file downloads |
 | `DOMAIN-SUFFIX,plasticscm.com` | Unity Version Control |
-| `DOMAIN-KEYWORD,unity-assetstore` | Asset Store buckets on `storage.googleapis.com` |
+| `DOMAIN-KEYWORD,unity-assetstore` | Bucket hostnames that contain `unity-assetstore` |
+| `DOMAIN-SUFFIX,storage.googleapis.com` | Package clicks, where the bucket is only in the URL path |
 
 `unity.cn`, `unitychina.cn` (including `download.unitychina.cn`), `u3d.cn`
 (including `assetstore.u3d.cn`), and `cdn-china.unity.com` (including
@@ -175,7 +177,9 @@ inside `unity.com`. `unityedu.cn` and `multiplay.cn` are left alone.
 These HTTP nodes cannot carry QUIC. A `DOMAIN-SUFFIX,unity.com,Proxy` rule is
 skipped for UDP, and the Asset Store connection would otherwise leave from
 your real address. UDP to the Unity suffixes and to `unity-assetstore` is
-rejected, and the browser retries over TCP through `Proxy`.
+rejected, and the browser retries over TCP through `Proxy`. The same reject
+covers `storage.googleapis.com`, because that click shows up as UDP and would
+otherwise match `DIRECT`.
 
 `google.com`, `microsoft.com`, `aka.ms`, and the other shared hosts in Unity's
 own proxy-exception list are not proxied. A `DOMAIN-KEYWORD,unity` rule would

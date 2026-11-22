@@ -103,6 +103,9 @@ dns:
     "+.plasticscm.com":
       - "https://cloudflare-dns.com/dns-query#Proxy"
       - "https://dns.google/dns-query#Proxy"
+    "+.storage.googleapis.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
 
 # Recover hostnames when apps connect by real IP (VPN DNS, Tailscale DNS, DoH).
 sniffer:
@@ -205,7 +208,9 @@ rules:
   - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity3dusercontent.com)),REJECT
   - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,plasticscm.com)),REJECT
   - AND,((NETWORK,UDP),(DOMAIN-KEYWORD,unity-assetstore)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,storage.googleapis.com)),REJECT
   - DOMAIN-KEYWORD,unity-assetstore,Proxy
+  - DOMAIN-SUFFIX,storage.googleapis.com,Proxy
   - DOMAIN-SUFFIX,unity.com,Proxy
   - DOMAIN-SUFFIX,unity3d.com,Proxy
   - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy

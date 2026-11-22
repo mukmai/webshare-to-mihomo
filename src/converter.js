@@ -78,10 +78,12 @@ const UNITY_PROXY_DOMAINS = [
   "unity3dusercontent.com",
   "plasticscm.com",
 ];
-// Asset Store pages also load images and packages from buckets such as
-// unity-assetstorev2-prd.storage.googleapis.com. The keyword stays off
-// storage.googleapis.com itself.
+// Some Asset Store URLs use the bucket as the hostname
+// (unity-assetstorev2-prd.storage.googleapis.com). A click on a package also
+// requests https://storage.googleapis.com/<bucket>/..., so the bucket is only
+// in the path and a keyword rule never matches that connection.
 const UNITY_PROXY_KEYWORDS = ["unity-assetstore"];
+const UNITY_STORAGE_DOMAINS = ["storage.googleapis.com"];
 // cdn-china.unity.com is inside unity.com (assetstore-cdn-china.unity.com),
 // so it has to be rejected before the unity.com proxy rule.
 const UNITY_REJECT_DOMAINS = [
@@ -92,6 +94,9 @@ const UNITY_REJECT_DOMAINS = [
 ];
 const UNITY_UDP_RULES = [
   ...UNITY_PROXY_DOMAINS.map(
+    (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
+  ),
+  ...UNITY_STORAGE_DOMAINS.map(
     (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
   ),
   ...UNITY_PROXY_KEYWORDS.map(
@@ -175,7 +180,7 @@ function buildAnthropicDnsPolicy(dnsUrls) {
 
 function buildUnityDnsPolicy(dnsUrls) {
   return buildGroupDnsPolicy(
-    UNITY_PROXY_DOMAINS.map((domain) => `+.${domain}`),
+    [...UNITY_PROXY_DOMAINS, ...UNITY_STORAGE_DOMAINS].map((domain) => `+.${domain}`),
     "Proxy",
     dnsUrls,
   );
@@ -524,6 +529,7 @@ ${ANTHROPIC_EXTRA_RULES.map((rule) => `  - ${rule}`).join("\n")}
   - GEOSITE,google-gemini,Proxy${appleRule}
 ${UNITY_REJECT_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},REJECT`).join("\n")}
 ${UNITY_PROXY_KEYWORDS.map((keyword) => `  - DOMAIN-KEYWORD,${keyword},Proxy`).join("\n")}
+${UNITY_STORAGE_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
 ${UNITY_PROXY_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
   - MATCH,DIRECT
 `;
