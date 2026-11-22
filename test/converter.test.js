@@ -220,6 +220,12 @@ test("Unity global hosts use Proxy and China hosts are rejected first", async ()
   const storageUdp = "AND,((NETWORK,UDP),(DOMAIN-SUFFIX,storage.googleapis.com)),REJECT";
   assert.ok(rules.indexOf(storageUdp) >= 0 && rules.indexOf(storageUdp) < rules.indexOf(storage));
   assert.ok(rules.indexOf(storage) < match);
+  const coveo = "DOMAIN-SUFFIX,coveo.com,Proxy";
+  const coveoUdp = "AND,((NETWORK,UDP),(DOMAIN-SUFFIX,coveo.com)),REJECT";
+  assert.ok(rules.indexOf(coveoUdp) >= 0 && rules.indexOf(coveoUdp) < rules.indexOf(coveo));
+  assert.ok(rules.indexOf(coveo) < match);
+  assert.ok(rules.includes("DOMAIN-SUFFIX,amplitude.com,Proxy"));
+  assert.ok(rules.includes("DOMAIN-SUFFIX,clarity.ms,Proxy"));
   assert.ok(
     rules.indexOf("DOMAIN-SUFFIX,cdn-china.unity.com,REJECT")
       < rules.indexOf("DOMAIN-SUFFIX,unity.com,Proxy"),

@@ -106,6 +106,15 @@ dns:
     "+.storage.googleapis.com":
       - "https://cloudflare-dns.com/dns-query#Proxy"
       - "https://dns.google/dns-query#Proxy"
+    "+.coveo.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.amplitude.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.clarity.ms":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
 
 # Recover hostnames when apps connect by real IP (VPN DNS, Tailscale DNS, DoH).
 sniffer:
@@ -211,6 +220,12 @@ rules:
   - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,storage.googleapis.com)),REJECT
   - DOMAIN-KEYWORD,unity-assetstore,Proxy
   - DOMAIN-SUFFIX,storage.googleapis.com,Proxy
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,coveo.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,amplitude.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,clarity.ms)),REJECT
+  - DOMAIN-SUFFIX,coveo.com,Proxy
+  - DOMAIN-SUFFIX,amplitude.com,Proxy
+  - DOMAIN-SUFFIX,clarity.ms,Proxy
   - DOMAIN-SUFFIX,unity.com,Proxy
   - DOMAIN-SUFFIX,unity3d.com,Proxy
   - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy

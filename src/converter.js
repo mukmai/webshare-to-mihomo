@@ -84,6 +84,9 @@ const UNITY_PROXY_DOMAINS = [
 // in the path and a keyword rule never matches that connection.
 const UNITY_PROXY_KEYWORDS = ["unity-assetstore"];
 const UNITY_STORAGE_DOMAINS = ["storage.googleapis.com"];
+// A package click queries Coveo and loads Amplitude. Those hosts were still
+// DIRECT, and Amplitude was failing before it connected.
+const UNITY_STORE_DOMAINS = ["coveo.com", "amplitude.com", "clarity.ms"];
 // cdn-china.unity.com is inside unity.com (assetstore-cdn-china.unity.com),
 // so it has to be rejected before the unity.com proxy rule.
 const UNITY_REJECT_DOMAINS = [
@@ -97,6 +100,9 @@ const UNITY_UDP_RULES = [
     (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
   ),
   ...UNITY_STORAGE_DOMAINS.map(
+    (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
+  ),
+  ...UNITY_STORE_DOMAINS.map(
     (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
   ),
   ...UNITY_PROXY_KEYWORDS.map(
@@ -180,7 +186,9 @@ function buildAnthropicDnsPolicy(dnsUrls) {
 
 function buildUnityDnsPolicy(dnsUrls) {
   return buildGroupDnsPolicy(
-    [...UNITY_PROXY_DOMAINS, ...UNITY_STORAGE_DOMAINS].map((domain) => `+.${domain}`),
+    [...UNITY_PROXY_DOMAINS, ...UNITY_STORAGE_DOMAINS, ...UNITY_STORE_DOMAINS].map(
+      (domain) => `+.${domain}`,
+    ),
     "Proxy",
     dnsUrls,
   );
@@ -530,6 +538,7 @@ ${ANTHROPIC_EXTRA_RULES.map((rule) => `  - ${rule}`).join("\n")}
 ${UNITY_REJECT_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},REJECT`).join("\n")}
 ${UNITY_PROXY_KEYWORDS.map((keyword) => `  - DOMAIN-KEYWORD,${keyword},Proxy`).join("\n")}
 ${UNITY_STORAGE_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
+${UNITY_STORE_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
 ${UNITY_PROXY_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
   - MATCH,DIRECT
 `;

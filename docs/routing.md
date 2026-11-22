@@ -23,6 +23,9 @@ rules:
   - DOMAIN-SUFFIX,cdn-china.unity.com,REJECT
   - DOMAIN-KEYWORD,unity-assetstore,Proxy
   - DOMAIN-SUFFIX,storage.googleapis.com,Proxy
+  - DOMAIN-SUFFIX,coveo.com,Proxy
+  - DOMAIN-SUFFIX,amplitude.com,Proxy
+  - DOMAIN-SUFFIX,clarity.ms,Proxy
   - DOMAIN-SUFFIX,unity.com,Proxy
   - DOMAIN-SUFFIX,unity3d.com,Proxy
   - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy
@@ -167,6 +170,9 @@ There is no `GEOSITE,unity`. The global hosts are:
 | `DOMAIN-SUFFIX,plasticscm.com` | Unity Version Control |
 | `DOMAIN-KEYWORD,unity-assetstore` | Bucket hostnames that contain `unity-assetstore` |
 | `DOMAIN-SUFFIX,storage.googleapis.com` | Package clicks, where the bucket is only in the URL path |
+| `DOMAIN-SUFFIX,coveo.com` | Asset Store search. A click calls `unitytechnologiesproductionmkahteav.org.coveo.com` |
+| `DOMAIN-SUFFIX,amplitude.com` | `api2.amplitude.com` and `cdn.amplitude.com`, loaded on that click |
+| `DOMAIN-SUFFIX,clarity.ms` | `www.clarity.ms`, loaded with the same click |
 
 `unity.cn`, `unitychina.cn` (including `download.unitychina.cn`), `u3d.cn`
 (including `assetstore.u3d.cn`), and `cdn-china.unity.com` (including
