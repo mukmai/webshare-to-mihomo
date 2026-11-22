@@ -78,7 +78,26 @@ const UNITY_PROXY_DOMAINS = [
   "unity3dusercontent.com",
   "plasticscm.com",
 ];
-const UNITY_REJECT_DOMAINS = ["unity.cn", "unitychina.cn", "u3d.cn"];
+// Asset Store pages also load images and packages from buckets such as
+// unity-assetstorev2-prd.storage.googleapis.com. The keyword stays off
+// storage.googleapis.com itself.
+const UNITY_PROXY_KEYWORDS = ["unity-assetstore"];
+// cdn-china.unity.com is inside unity.com (assetstore-cdn-china.unity.com),
+// so it has to be rejected before the unity.com proxy rule.
+const UNITY_REJECT_DOMAINS = [
+  "unity.cn",
+  "unitychina.cn",
+  "u3d.cn",
+  "cdn-china.unity.com",
+];
+const UNITY_UDP_RULES = [
+  ...UNITY_PROXY_DOMAINS.map(
+    (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
+  ),
+  ...UNITY_PROXY_KEYWORDS.map(
+    (keyword) => `AND,((NETWORK,UDP),(DOMAIN-KEYWORD,${keyword})),REJECT`,
+  ),
+];
 
 function yamlQuote(value) {
   return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -498,11 +517,13 @@ ${buildProxyGroups()}
 
 rules:
 ${ANTHROPIC_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
+${UNITY_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
   - GEOSITE,openai,Proxy
   - GEOSITE,anthropic,Anthropic
 ${ANTHROPIC_EXTRA_RULES.map((rule) => `  - ${rule}`).join("\n")}
   - GEOSITE,google-gemini,Proxy${appleRule}
 ${UNITY_REJECT_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},REJECT`).join("\n")}
+${UNITY_PROXY_KEYWORDS.map((keyword) => `  - DOMAIN-KEYWORD,${keyword},Proxy`).join("\n")}
 ${UNITY_PROXY_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
   - MATCH,DIRECT
 `;

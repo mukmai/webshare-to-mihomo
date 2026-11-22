@@ -145,7 +145,8 @@ proxy-groups:
       - webshare-provider
 
 rules:
-  # HTTP nodes cannot carry QUIC/UDP; reject it for Claude so browsers use TCP.
+  # HTTP nodes cannot carry QUIC/UDP. Reject it for Claude and for Unity's
+  # global hosts so browsers retry over TCP through the proxy.
   - AND,((NETWORK,UDP),(GEOSITE,anthropic)),REJECT
   - AND,((NETWORK,UDP),(DOMAIN,anthropic.com.cdn.cloudflare.net)),REJECT
   - AND,((NETWORK,UDP),(DOMAIN,anthropic.auth0.com)),REJECT
@@ -198,6 +199,13 @@ rules:
   - DOMAIN-SUFFIX,unity.cn,REJECT
   - DOMAIN-SUFFIX,unitychina.cn,REJECT
   - DOMAIN-SUFFIX,u3d.cn,REJECT
+  - DOMAIN-SUFFIX,cdn-china.unity.com,REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity3d.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity3dusercontent.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,plasticscm.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-KEYWORD,unity-assetstore)),REJECT
+  - DOMAIN-KEYWORD,unity-assetstore,Proxy
   - DOMAIN-SUFFIX,unity.com,Proxy
   - DOMAIN-SUFFIX,unity3d.com,Proxy
   - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy

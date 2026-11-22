@@ -42,9 +42,10 @@ your access token are stored as Cloudflare secrets, never in the code.
   and mainland China, and turn on Tun Mode. See [docs/routing.md](docs/routing.md).
 - **Stable node names:** each node is named by its IP, so a pinned node keeps its
   exit IP when Webshare replaces other proxies.
-- **Leak guards:** rejects Claude's QUIC/UDP (HTTP proxies can't carry it, so
-  browsers fall back to TCP through the proxy), resolves Claude's domains through
-  the proxy group, and sniffs hostnames from connections made by IP.
+- **Leak guards:** rejects QUIC/UDP for Claude and for Unity's global hosts
+  (HTTP proxies can't carry it, so browsers fall back to TCP through the proxy),
+  resolves those domains through the proxy group, and sniffs hostnames from
+  connections made by IP.
 - **Optional API mode:** with a Webshare API key, nodes are tagged by country
   (`SG 45.86.1.23 🇸🇬`), dead proxies are dropped, and Clash Verge and Stash show your
   bandwidth usage and renewal date.

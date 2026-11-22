@@ -215,6 +215,14 @@ test("Unity global hosts use Proxy and China hosts are rejected first", async ()
   assert.ok(rules.indexOf("DOMAIN-SUFFIX,unity.cn,REJECT") < unityProxy);
   assert.ok(rules.includes("DOMAIN-SUFFIX,unity3dusercontent.com,Proxy"));
   assert.ok(rules.includes("DOMAIN-SUFFIX,plasticscm.com,Proxy"));
+  assert.ok(rules.indexOf("DOMAIN-KEYWORD,unity-assetstore,Proxy") < match);
+  assert.ok(
+    rules.indexOf("DOMAIN-SUFFIX,cdn-china.unity.com,REJECT")
+      < rules.indexOf("DOMAIN-SUFFIX,unity.com,Proxy"),
+  );
+  const storeUdp = "AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity.com)),REJECT";
+  assert.ok(rules.indexOf(storeUdp) >= 0 && rules.indexOf(storeUdp) < rules.indexOf("DOMAIN-SUFFIX,unity.com,Proxy"));
+  assert.ok(!rules.includes("DOMAIN-SUFFIX,storage.googleapis.com,Proxy"));
   assert.ok(!rules.some((rule) => rule.includes("google.com")));
   assert.match(
     yaml,

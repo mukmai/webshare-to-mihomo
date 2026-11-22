@@ -20,6 +20,8 @@ rules:
   - DOMAIN-SUFFIX,unity.cn,REJECT
   - DOMAIN-SUFFIX,unitychina.cn,REJECT
   - DOMAIN-SUFFIX,u3d.cn,REJECT
+  - DOMAIN-SUFFIX,cdn-china.unity.com,REJECT
+  - DOMAIN-KEYWORD,unity-assetstore,Proxy
   - DOMAIN-SUFFIX,unity.com,Proxy
   - DOMAIN-SUFFIX,unity3d.com,Proxy
   - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy
@@ -142,24 +144,38 @@ Hong Kong, Macau, and mainland addresses are treated as Greater China. A
 connection to `download.unity3d.com` from one of those addresses is answered
 with a redirect to `download.unitychina.cn`, and `unity.com` is sent to
 `unity.cn`. Hub then downloads a China (`c1`) build, or validation fails
-because that CDN does not have the global file. The global Asset Store is
-`assetstore.unity.com` and `kharma.unity3d.com`. The China store is
+because that CDN does not have the global file.
+
+The global Asset Store page is `assetstore.unity.com`, which `unity.com`
+already covers, along with `kharma.unity3d.com`, `assetstore.unity3d.com`, and
+the image CDNs `assetstorev1-prd-cdn.unity3d.com` and
+`assetstorev2-prd-cdn.unity3d.com`. The store also loads files from Google
+Cloud buckets whose names contain `unity-assetstore`, such as
+`unity-assetstorev2-prd.storage.googleapis.com`. That host is not under
+`unity.com`, so a `DOMAIN-KEYWORD,unity-assetstore` rule sends it to `Proxy`
+without sending the rest of `storage.googleapis.com`. The China store is
 `assetstore.u3d.cn`.
 
-There is no `GEOSITE,unity`. The global hosts that matter all sit under four
-suffixes, which are sent to `Proxy`:
+There is no `GEOSITE,unity`. The global hosts are:
 
-| Suffix | What it covers |
+| Rule | What it covers |
 | --- | --- |
-| `unity.com` | Website, Unity ID, package registry and package CDN |
-| `unity3d.com` | Editor downloads, Hub installer and release list, license, Asset Store API (`kharma.unity3d.com`) |
-| `unity3dusercontent.com` | Asset Store file downloads |
-| `plasticscm.com` | Unity Version Control |
+| `DOMAIN-SUFFIX,unity.com` | Website, `assetstore.unity.com`, Unity ID, package registry and package CDN |
+| `DOMAIN-SUFFIX,unity3d.com` | Editor downloads, Hub, license, `kharma.unity3d.com`, Asset Store CDNs |
+| `DOMAIN-SUFFIX,unity3dusercontent.com` | Asset Store file downloads |
+| `DOMAIN-SUFFIX,plasticscm.com` | Unity Version Control |
+| `DOMAIN-KEYWORD,unity-assetstore` | Asset Store buckets on `storage.googleapis.com` |
 
-`unity.cn`, `unitychina.cn` (including `download.unitychina.cn`), and `u3d.cn`
-(including `assetstore.u3d.cn`) are `REJECT`, and those rules sit above the
-Unity proxy rules. A redirect cannot finish on the China CDN. `unityedu.cn` and
-`multiplay.cn` are left alone.
+`unity.cn`, `unitychina.cn` (including `download.unitychina.cn`), `u3d.cn`
+(including `assetstore.u3d.cn`), and `cdn-china.unity.com` (including
+`assetstore-cdn-china.unity.com`) are `REJECT`. Those rules sit above the
+Unity proxy rules, which matters for the China CDN name because it is also
+inside `unity.com`. `unityedu.cn` and `multiplay.cn` are left alone.
+
+These HTTP nodes cannot carry QUIC. A `DOMAIN-SUFFIX,unity.com,Proxy` rule is
+skipped for UDP, and the Asset Store connection would otherwise leave from
+your real address. UDP to the Unity suffixes and to `unity-assetstore` is
+rejected, and the browser retries over TCP through `Proxy`.
 
 `google.com`, `microsoft.com`, `aka.ms`, and the other shared hosts in Unity's
 own proxy-exception list are not proxied. A `DOMAIN-KEYWORD,unity` rule would
@@ -174,9 +190,9 @@ Use **Tun Mode** for Unity Hub and the Editor. They often ignore the system
 proxy, so System Proxy alone still lets Hub download as your Hong Kong address.
 The website follows System Proxy.
 
-Editor installers are about 2 GB and count against the Webshare quota. Unity
-UDP (Relay, voice) is not rejected and stays `DIRECT`, because these HTTP nodes
-cannot carry it and those features do not fall back to TCP the way a browser does.
+Editor installers are about 2 GB and count against the Webshare quota. UDP to
+the Unity suffixes above is rejected. Unity Relay or voice on those same names
+cannot fall back to TCP the way a browser does.
 
 A proxy does not change an organization whose dashboard region is already
 Greater China. Opening the global store does not depend on that. Purchases
