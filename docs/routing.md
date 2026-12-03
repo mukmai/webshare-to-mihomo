@@ -4,7 +4,7 @@ How `/config.yaml` decides what goes through Webshare, and how to change it.
 
 ## Default rules
 
-The profile proxies AI services and Unity's global hosts. China Unity hosts are
+The profile proxies AI services (including Cursor) and Unity's global hosts. China Unity hosts are
 rejected. Everything else goes direct:
 
 ```yaml
@@ -16,6 +16,7 @@ rules:
   - GEOSITE,anthropic,Anthropic
   # ...Claude extras (below)
   - GEOSITE,google-gemini,Proxy
+  # ...Cursor rules (below)
   # ...Apple Intelligence rules, if enabled
   - DOMAIN-SUFFIX,unity.cn,REJECT
   - DOMAIN-SUFFIX,unitychina.cn,REJECT
@@ -56,7 +57,7 @@ per-country groups, and nothing switches servers behind your back.
 
 `Anthropic` starts on `Proxy`, so Claude uses whichever node `Proxy` uses. Pick a
 specific node in `Anthropic` to pin Claude to that exit IP. You can then switch
-`Proxy` for ChatGPT, Gemini, or Unity without moving Claude.
+`Proxy` for ChatGPT, Gemini, Cursor, or Unity without moving Claude.
 
 A fixed exit matters most on datacenter proxies, where frequent IP changes look
 unusual. Node names contain the IP, so a pinned node keeps the same IP across
@@ -141,6 +142,27 @@ it can't reach.
 - Proxying NTP doesn't change your timezone. NTP is UDP, which these nodes can't
   carry, and it syncs UTC, not the system timezone. If an app reports a timezone
   you don't want, launch it with `TZ` set, e.g. `TZ=Asia/Singapore claude`.
+
+## Cursor
+
+Cursor's editor, AI backend, CDN and cloud agents go through `Proxy`:
+
+```yaml
+  - DOMAIN-SUFFIX,cursor.com,Proxy
+  - DOMAIN-SUFFIX,cursor.sh,Proxy
+  - DOMAIN-SUFFIX,cursorapi.com,Proxy
+  - DOMAIN-SUFFIX,cursor-cdn.com,Proxy
+  - DOMAIN-SUFFIX,cursorvm.com,Proxy
+```
+
+The list matches the `cursor` geosite list. It is written out as suffix rules
+so an older `geosite.dat` without that list still loads. UDP to these suffixes
+is rejected above the rules, and their DNS goes through `Proxy`
+(`nameserver-policy` with `#Proxy`). The list lives in `CURSOR_PROXY_DOMAINS`
+in `src/converter.js`.
+
+The Cursor app may ignore the system proxy for some requests. Use **Tun Mode**
+if its connections still show `DIRECT`.
 
 ## Unity from Hong Kong
 

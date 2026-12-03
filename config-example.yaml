@@ -90,6 +90,22 @@ dns:
     "cdn.usefathom.com":
       - "https://cloudflare-dns.com/dns-query#Anthropic"
       - "https://dns.google/dns-query#Anthropic"
+    # Resolve Cursor names through the Proxy group.
+    "+.cursor.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursor.sh":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursorapi.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursor-cdn.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursorvm.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
     # Resolve global Unity names through the Proxy group.
     "+.unity.com":
       - "https://cloudflare-dns.com/dns-query#Proxy"
@@ -190,6 +206,18 @@ rules:
   - IP-CIDR,160.79.104.0/21,Anthropic,no-resolve
   - IP-CIDR6,2607:6bc0::/32,Anthropic,no-resolve
   - GEOSITE,google-gemini,Proxy
+  # Cursor (editor, AI backend, CDN, cloud agents). Reject its UDP first so
+  # QUIC falls back to TCP through Proxy.
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursor.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursor.sh)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursorapi.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursor-cdn.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursorvm.com)),REJECT
+  - DOMAIN-SUFFIX,cursor.com,Proxy
+  - DOMAIN-SUFFIX,cursor.sh,Proxy
+  - DOMAIN-SUFFIX,cursorapi.com,Proxy
+  - DOMAIN-SUFFIX,cursor-cdn.com,Proxy
+  - DOMAIN-SUFFIX,cursorvm.com,Proxy
   # OPTIONAL (Apple Intelligence): proxy the ChatGPT relay used by Apple Intelligence.
   # Its relay spans several CDNs; all hops must use the proxy. Keep these above MATCH
   # and above any apple.com,DIRECT rule. (The hosted profile adds these with ?apple=1.)

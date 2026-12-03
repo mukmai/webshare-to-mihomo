@@ -201,6 +201,22 @@ test("Claude UDP is rejected before HTTP proxy rules", async () => {
   }
 });
 
+test("Cursor hosts use Proxy with UDP rejected first", async () => {
+  const yaml = await configText("/config.yaml");
+  const rules = rulesOf(yaml);
+  const match = rules.indexOf("MATCH,DIRECT");
+  for (const domain of ["cursor.com", "cursor.sh", "cursorapi.com", "cursor-cdn.com", "cursorvm.com"]) {
+    const route = rules.indexOf(`DOMAIN-SUFFIX,${domain},Proxy`);
+    const guard = rules.indexOf(`AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`);
+    assert.ok(route >= 0 && route < match, `missing route: ${domain}`);
+    assert.ok(guard >= 0 && guard < route, `unguarded route: ${domain}`);
+  }
+  assert.match(
+    yaml,
+    /"\+\.cursor\.sh":\n {6}- "https:\/\/cloudflare-dns\.com\/dns-query#Proxy"\n {6}- "https:\/\/dns\.google\/dns-query#Proxy"\n/,
+  );
+});
+
 test("Unity global hosts use Proxy and China hosts are rejected first", async () => {
   const yaml = await configText("/config.yaml");
   const rules = rulesOf(yaml);
