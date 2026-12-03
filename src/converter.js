@@ -110,6 +110,19 @@ const UNITY_UDP_RULES = [
   ),
 ];
 
+// Cursor (editor, AI backend, CDN and cloud agents). Listed by suffix rather
+// than GEOSITE,cursor so an older geosite.dat without that list still loads.
+const CURSOR_PROXY_DOMAINS = [
+  "cursor.com",
+  "cursor.sh",
+  "cursorapi.com",
+  "cursor-cdn.com",
+  "cursorvm.com",
+];
+const CURSOR_UDP_RULES = CURSOR_PROXY_DOMAINS.map(
+  (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
+);
+
 function yamlQuote(value) {
   return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
@@ -182,6 +195,14 @@ function buildAnthropicDnsPolicy(dnsUrls) {
     return [];
   });
   return buildGroupDnsPolicy(keys, "Anthropic", dnsUrls);
+}
+
+function buildCursorDnsPolicy(dnsUrls) {
+  return buildGroupDnsPolicy(
+    CURSOR_PROXY_DOMAINS.map((domain) => `+.${domain}`),
+    "Proxy",
+    dnsUrls,
+  );
 }
 
 function buildUnityDnsPolicy(dnsUrls) {
@@ -512,6 +533,7 @@ ${yamlList(dnsUrls, 4)}
 ${yamlList(dnsUrls, 4)}
   nameserver-policy:
 ${buildAnthropicDnsPolicy(dnsUrls)}
+${buildCursorDnsPolicy(dnsUrls)}
 ${buildUnityDnsPolicy(dnsUrls)}
 ${sniffer}
 proxy-providers:
@@ -530,11 +552,13 @@ ${buildProxyGroups()}
 
 rules:
 ${ANTHROPIC_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
+${CURSOR_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
 ${UNITY_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
   - GEOSITE,openai,Proxy
   - GEOSITE,anthropic,Anthropic
 ${ANTHROPIC_EXTRA_RULES.map((rule) => `  - ${rule}`).join("\n")}
-  - GEOSITE,google-gemini,Proxy${appleRule}
+  - GEOSITE,google-gemini,Proxy
+${CURSOR_PROXY_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}${appleRule}
 ${UNITY_REJECT_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},REJECT`).join("\n")}
 ${UNITY_PROXY_KEYWORDS.map((keyword) => `  - DOMAIN-KEYWORD,${keyword},Proxy`).join("\n")}
 ${UNITY_STORAGE_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
