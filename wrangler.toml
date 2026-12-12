@@ -13,6 +13,8 @@ keep_vars = true
 #   ACCESS_TOKEN      required   long random string; the ?token= in your URLs
 #   WEBSHARE_URL      TXT mode   your Webshare proxy-list download URL
 #   WEBSHARE_API_KEY  API mode   Webshare API key (country names + usage bar)
+#   HK_SERVER, HK_UUID, HK_PATH, HK_HOST
+#                     hk=1 only  your home VLESS server (China trip option)
 #
 # Optional settings. All are off or default when unset. Set them as dashboard
 # variables, or uncomment them here. A NextDNS URL identifies your profile,

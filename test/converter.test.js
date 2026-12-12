@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { handleRequest, parseDnsUrls } from "../src/converter.js";
@@ -323,4 +324,196 @@ test("API node names stay tied to their IP when an earlier proxy is pruned", asy
   assert.equal(response.status, 200);
   assert.match(yaml, /name: "SG 45\.86\.1\.23 🇸🇬"\n {4}type: http\n {4}server: 45\.86\.1\.23\n/);
   assert.doesNotMatch(yaml, /82\.26\.250\.254/);
+});
+
+// ---------------------------------------------------------------------------
+// Golden profiles: without hk=1 the output must not change
+// ---------------------------------------------------------------------------
+
+function fixture(name) {
+  // Normalise line endings in case Git checked the file out with CRLF.
+  return readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+}
+
+const HK_ENV = {
+  ...BASE_ENV,
+  HK_SERVER: "hk.home.example",
+  HK_UUID: "11111111-2222-4333-8444-555555555555",
+  HK_PATH: "/secret-ws-path",
+  HK_HOST: "hk.home.example",
+};
+
+test("profiles without hk=1 match the golden files byte for byte", async () => {
+  const golden = fixture("config-default.yaml");
+  assert.equal(await configText("/config.yaml"), golden);
+  assert.equal(await configText("/config.yaml?hk=0"), golden);
+  assert.equal(await configText("/config.yaml", HK_ENV), golden);
+  assert.equal(await configText("/config.yaml?hk=0", HK_ENV), golden);
+  assert.equal(
+    await configText("/config.yaml?apple=1&tailscale=1", HK_ENV),
+    fixture("config-apple-tailscale.yaml"),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Optional: China trip (hk=1)
+// ---------------------------------------------------------------------------
+
+test("hk=1 adds the HK Home VLESS node and the HK group", async () => {
+  const yaml = await configText("/config.yaml?hk=1", HK_ENV);
+
+  assert.match(
+    yaml,
+    new RegExp(
+      [
+        "\nproxies:",
+        '  - name: "HK Home"',
+        "    type: vless",
+        '    server: "hk\\.home\\.example"',
+        "    port: 443",
+        '    uuid: "11111111-2222-4333-8444-555555555555"',
+        "    udp: true",
+        "    tls: true",
+        '    servername: "hk\\.home\\.example"',
+        '    sni: "hk\\.home\\.example"',
+        "    client-fingerprint: chrome",
+        "    network: ws",
+        "    ws-opts:",
+        '      path: "/secret-ws-path"',
+        "      headers:",
+        '        Host: "hk\\.home\\.example"',
+        "",
+        "proxy-providers:",
+      ].join("\n"),
+    ),
+  );
+  assert.match(
+    yaml,
+    /- webshare-provider\n {2}- name: HK\n {4}type: select\n {4}proxies:\n {6}- HK Home\n {6}- DIRECT\n\nrules:/,
+  );
+});
+
+test("hk=1 fetches the provider through HK with hk=1 in its URL", async () => {
+  const yaml = await configText("/config.yaml?hk=1", HK_ENV);
+  assert.match(
+    yaml,
+    /url: "https:\/\/proxy\.example\/webshare\.yaml\?token=access-secret&hk=1"\n/,
+  );
+  assert.match(yaml, /interval: 3600\n {4}proxy: HK\n/);
+  assert.doesNotMatch(yaml, /proxy: DIRECT/);
+});
+
+test("hk=1 keeps every existing rule first and ends with the home route", async () => {
+  for (const [path, defaultPath] of [
+    ["/config.yaml?hk=1", "/config.yaml"],
+    ["/config.yaml?hk=1&apple=1", "/config.yaml?apple=1"],
+  ]) {
+    const existing = rulesOf(await configText(defaultPath));
+    assert.equal(existing.at(-1), "MATCH,DIRECT");
+    const rules = rulesOf(await configText(path, HK_ENV));
+
+    assert.deepEqual(rules.slice(0, existing.length - 1), existing.slice(0, -1));
+    assert.deepEqual(rules.slice(existing.length - 1), [
+      "DOMAIN,proxy.example,HK",
+      "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+      "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+      "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+      "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+      "IP-CIDR,169.254.0.0/16,DIRECT,no-resolve",
+      "IP-CIDR6,fc00::/7,DIRECT,no-resolve",
+      "IP-CIDR6,fe80::/10,DIRECT,no-resolve",
+      "GEOSITE,cn,DIRECT",
+      "GEOIP,CN,DIRECT,no-resolve",
+      "MATCH,HK",
+    ]);
+    assert.ok(!rules.includes("MATCH,DIRECT"));
+  }
+});
+
+test("hk=1 sends the Worker's own host through HK", async () => {
+  const url = new URL("https://sub.home.example/config.yaml?hk=1&token=access-secret");
+  const response = await handleRequest(new Request(url), HK_ENV);
+  assert.ok(rulesOf(await response.text()).includes("DOMAIN,sub.home.example,HK"));
+});
+
+test("hk=1 uses mainland resolvers for China and foreign DoH through home", async () => {
+  const yaml = await configText("/config.yaml?hk=1", HK_ENV);
+
+  assert.match(yaml, /default-nameserver:\n {4}- 223\.5\.5\.5\n {4}- 119\.29\.29\.29\n {2}nameserver:/);
+  assert.match(
+    yaml,
+    /\n {2}nameserver:\n {4}- "https:\/\/1\.1\.1\.1\/dns-query#HK"\n {4}- "https:\/\/8\.8\.8\.8\/dns-query#HK"\n {2}proxy-server-nameserver:/,
+  );
+  assert.match(
+    yaml,
+    /proxy-server-nameserver:\n {4}- "https:\/\/223\.5\.5\.5\/dns-query"\n {4}- "https:\/\/1\.12\.12\.12\/dns-query"\n {2}nameserver-policy:/,
+  );
+  assert.match(
+    yaml,
+    /"geosite:anthropic":\n {6}- "https:\/\/1\.1\.1\.1\/dns-query#Anthropic"\n {6}- "https:\/\/8\.8\.8\.8\/dns-query#Anthropic"\n/,
+  );
+  assert.match(
+    yaml,
+    /"\+\.clarity\.ms":\n(?: {6}- [^\n]+\n)+ {4}"geosite:cn,private":\n {6}- "https:\/\/223\.5\.5\.5\/dns-query"\n {6}- "https:\/\/1\.12\.12\.12\/dns-query"\n\nsniffer:/,
+  );
+  assert.doesNotMatch(yaml, /cloudflare-dns\.com|dns\.google|- 1\.1\.1\.1\n/);
+});
+
+test("hk=1 with DNS_URL routes that resolver through home", async () => {
+  const custom = "https://dns.nextdns.io/abc123/Phone";
+  const yaml = await configText("/config.yaml?hk=1", { ...HK_ENV, DNS_URL: custom });
+
+  assert.match(yaml, /\n {2}nameserver:\n {4}- "https:\/\/dns\.nextdns\.io\/abc123\/Phone#HK"\n {2}proxy-server-nameserver:/);
+  assert.match(yaml, /"geosite:anthropic":\n {6}- "https:\/\/dns\.nextdns\.io\/abc123\/Phone#Anthropic"\n/);
+  assert.doesNotMatch(yaml, /1\.1\.1\.1/);
+});
+
+test("hk=1 without usable HK secrets fails with the variable names only", async () => {
+  const missing = await getConfig("/config.yaml?hk=1", { ...HK_ENV, HK_UUID: "", HK_PATH: undefined });
+  assert.equal(missing.status, 500);
+  const body = await missing.text();
+  assert.match(body, /HK_UUID, HK_PATH/);
+  assert.doesNotMatch(body, /hk\.home\.example/);
+
+  const badUuid = await getConfig("/config.yaml?hk=1", { ...HK_ENV, HK_UUID: "not-a-uuid" });
+  assert.equal(badUuid.status, 500);
+  const badUuidBody = await badUuid.text();
+  assert.match(badUuidBody, /HK_UUID must be a UUID/);
+  assert.doesNotMatch(badUuidBody, /not-a-uuid/);
+
+  const badPath = await getConfig("/config.yaml?hk=1", { ...HK_ENV, HK_PATH: "ws" });
+  assert.equal(badPath.status, 500);
+  assert.match(await badPath.text(), /HK_PATH must start with '\/'/);
+});
+
+test("provider nodes are dialled through HK Home only with hk=1", async () => {
+  const list = "82.26.250.254:7402:user:pass\n45.86.1.23:6001:user:pass";
+  const txt = (path) =>
+    withFetch(
+      () => new Response(list),
+      async () => (await getConfig(path, { ...BASE_ENV, WEBSHARE_URL: "https://list.example" })).text(),
+    );
+  const api = (path) =>
+    withFetch(
+      () =>
+        Response.json({
+          results: [
+            { proxy_address: "45.86.1.23", port: 6001, username: "u", password: "p", country_code: "sg" },
+          ],
+          next: null,
+        }),
+      async () => (await getConfig(path, { ...BASE_ENV, WEBSHARE_API_KEY: "key" })).text(),
+    );
+
+  for (const fetchYaml of [txt, api]) {
+    for (const path of ["/webshare.yaml", "/webshare.yaml?hk=0"]) {
+      assert.doesNotMatch(await fetchYaml(path), /dialer-proxy/);
+    }
+    const yaml = await fetchYaml("/webshare.yaml?hk=1");
+    const nodes = yaml.split("\n  - name: ").slice(1);
+    assert.ok(nodes.length > 0);
+    for (const node of nodes) {
+      assert.match(node, /\n {4}password: "[^"]*"\n {4}dialer-proxy: "HK Home"\n?$/);
+    }
+  }
 });

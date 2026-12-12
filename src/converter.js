@@ -123,6 +123,40 @@ const CURSOR_UDP_RULES = CURSOR_PROXY_DOMAINS.map(
   (domain) => `AND,((NETWORK,UDP),(DOMAIN-SUFFIX,${domain})),REJECT`,
 );
 
+// China trip option (?hk=1): a VLESS + WebSocket + TLS node that reaches a home
+// server in Hong Kong through a Cloudflare Tunnel. Mainland China and LAN
+// traffic stays DIRECT, Webshare nodes are dialled through home, and
+// everything else exits from home.
+const HK_PROXY_NAME = "HK Home";
+const HK_GROUP = "HK";
+const HK_PORT = 443;
+const HK_SECRET_NAMES = ["HK_SERVER", "HK_UUID", "HK_PATH", "HK_HOST"];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Foreign resolvers written as IP addresses, so there is no bootstrap lookup
+// for mainland DNS to poison. Used in China trip mode when DNS_URL is unset.
+const HK_DEFAULT_DNS_URLS = [
+  "https://1.1.1.1/dns-query",
+  "https://8.8.8.8/dns-query",
+];
+// Mainland resolvers (AliDNS, DNSPod) for China domains, LAN names and proxy
+// server addresses. They work from inside China without the tunnel.
+const CHINA_BOOTSTRAP_DNS = ["223.5.5.5", "119.29.29.29"];
+const CHINA_DNS_URLS = [
+  "https://223.5.5.5/dns-query",
+  "https://1.12.12.12/dns-query",
+];
+// Private ranges as plain IP-CIDR rules: Stash documents GEOIP,LAN and Mihomo
+// GEOIP,private, but both understand these.
+const PRIVATE_CIDR_RULES = [
+  "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+  "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+  "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+  "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+  "IP-CIDR,169.254.0.0/16,DIRECT,no-resolve",
+  "IP-CIDR6,fc00::/7,DIRECT,no-resolve",
+  "IP-CIDR6,fe80::/10,DIRECT,no-resolve",
+];
+
 function yamlQuote(value) {
   return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
@@ -175,6 +209,30 @@ export function parseDnsUrls(value) {
     }
   }
   return urls;
+}
+
+// The HK_* secrets for the China trip option. Errors name the variables,
+// never their values.
+export function parseHkSecrets(env) {
+  const values = Object.fromEntries(
+    HK_SECRET_NAMES.map((name) => [name, String(env[name] ?? "").trim()]),
+  );
+  const missing = HK_SECRET_NAMES.filter((name) => !values[name]);
+  if (missing.length > 0) {
+    throw new Error(`hk=1 needs these Worker secrets: ${missing.join(", ")}`);
+  }
+  if (!UUID_PATTERN.test(values.HK_UUID)) {
+    throw new Error("HK_UUID must be a UUID");
+  }
+  if (!values.HK_PATH.startsWith("/")) {
+    throw new Error("HK_PATH must start with '/'");
+  }
+  return {
+    server: values.HK_SERVER,
+    uuid: values.HK_UUID,
+    path: values.HK_PATH,
+    host: values.HK_HOST,
+  };
 }
 
 function buildGroupDnsPolicy(keys, group, dnsUrls) {
@@ -255,15 +313,21 @@ function addressNames(proxies) {
   });
 }
 
-function proxyEntry(name, proxy) {
-  return [
+// With dialerProxy set (China trip option), the node is dialled through that
+// main-config proxy. Stash only supports dialer-proxy inside the provider file.
+function proxyEntry(name, proxy, dialerProxy) {
+  const lines = [
     `  - name: ${yamlQuote(name)}`,
     "    type: http",
     `    server: ${proxy.server}`,
     `    port: ${proxy.port}`,
     `    username: ${yamlQuote(proxy.username)}`,
     `    password: ${yamlQuote(proxy.password)}`,
-  ].join("\n");
+  ];
+  if (dialerProxy) {
+    lines.push(`    dialer-proxy: ${yamlQuote(dialerProxy)}`);
+  }
+  return lines.join("\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -289,7 +353,7 @@ function parseLine(line) {
   };
 }
 
-export function convertToYaml(text) {
+export function convertToYaml(text, options = {}) {
   const proxies = text.split(/\r?\n/).map(parseLine).filter(Boolean);
 
   if (proxies.length === 0) {
@@ -297,7 +361,9 @@ export function convertToYaml(text) {
   }
 
   const names = addressNames(proxies);
-  const entries = proxies.map((proxy, index) => proxyEntry(`webshare ${names[index]}`, proxy));
+  const entries = proxies.map((proxy, index) =>
+    proxyEntry(`webshare ${names[index]}`, proxy, options.dialerProxy),
+  );
   return `proxies:\n${entries.join("\n")}\n`;
 }
 
@@ -356,10 +422,14 @@ async function fetchWebshareProxies(apiKey) {
 // Build the provider file with country-tagged node names, e.g.
 // "SG 45.86.1.23 🇸🇬". Country labels make nodes easy to identify in the
 // manual selector; the address keeps each name tied to one exit IP.
-function convertProxiesToYaml(proxies) {
+function convertProxiesToYaml(proxies, options = {}) {
   const names = addressNames(proxies);
   const entries = proxies.map((proxy, index) =>
-    proxyEntry(`${proxy.country} ${names[index]} ${flagEmoji(proxy.country)}`, proxy),
+    proxyEntry(
+      `${proxy.country} ${names[index]} ${flagEmoji(proxy.country)}`,
+      proxy,
+      options.dialerProxy,
+    ),
   );
   return `proxies:\n${entries.join("\n")}\n`;
 }
@@ -424,7 +494,17 @@ async function fetchUsageHeader(apiKey) {
 // Claude traffic gets its own Anthropic group so it can be pinned to one exit
 // IP while Proxy is switched freely for other services. It follows Proxy until
 // a node is picked.
-function buildProxyGroups() {
+// The China trip option adds an HK group, so "everything else" can be switched
+// back to DIRECT in the app without changing profiles.
+function buildProxyGroups(includeHk) {
+  const hkGroup = includeHk
+    ? `
+  - name: ${HK_GROUP}
+    type: select
+    proxies:
+      - ${HK_PROXY_NAME}
+      - DIRECT`
+    : "";
   return `proxy-groups:
   - name: Proxy
     type: select
@@ -435,7 +515,46 @@ function buildProxyGroups() {
     proxies:
       - Proxy
     use:
-      - webshare-provider`;
+      - webshare-provider${hkGroup}`;
+}
+
+// VLESS over WebSocket with TLS, through a Cloudflare Tunnel. Mihomo reads the
+// SNI from servername and Stash from sni; each ignores the other key.
+function buildHkProxies(hk) {
+  return `proxies:
+  - name: ${yamlQuote(HK_PROXY_NAME)}
+    type: vless
+    server: ${yamlQuote(hk.server)}
+    port: ${HK_PORT}
+    uuid: ${yamlQuote(hk.uuid)}
+    udp: true
+    tls: true
+    servername: ${yamlQuote(hk.host)}
+    sni: ${yamlQuote(hk.host)}
+    client-fingerprint: chrome
+    network: ws
+    ws-opts:
+      path: ${yamlQuote(hk.path)}
+      headers:
+        Host: ${yamlQuote(hk.host)}
+
+`;
+}
+
+// Rules appended after every existing rule in China trip mode. The Worker's
+// own host goes through home because *.workers.dev is blocked in mainland
+// China. GEOIP,CN skips DNS so no connection waits on a lookup Stash may not
+// be able to route through home.
+function buildHkRules(workerHost) {
+  return [
+    `DOMAIN,${workerHost},${HK_GROUP}`,
+    ...PRIVATE_CIDR_RULES,
+    "GEOSITE,cn,DIRECT",
+    "GEOIP,CN,DIRECT,no-resolve",
+    `MATCH,${HK_GROUP}`,
+  ]
+    .map((rule) => `  - ${rule}`)
+    .join("\n");
 }
 
 // Leave the tailnet to a standalone Tailscale app running beside Mihomo.
@@ -459,7 +578,21 @@ export function buildConfigYaml(providerUrl, options = {}) {
     includeApple = false,
     includeTailscale = false,
     dnsUrls = DEFAULT_DNS_URLS,
+    hk = null,
+    workerHost = "",
   } = options;
+
+  // China trip option: bootstrap and proxy-server lookups use mainland
+  // resolvers, other lookups go through home (Mihomo's #group suffix), and
+  // China domains and LAN names use mainland resolvers.
+  const defaultNameservers = hk ? CHINA_BOOTSTRAP_DNS : ["1.1.1.1", "8.8.8.8"];
+  const nameservers = hk ? dnsUrls.map((url) => `${url}#${HK_GROUP}`) : dnsUrls;
+  const proxyServerNameservers = hk ? CHINA_DNS_URLS : dnsUrls;
+  const hkDnsPolicy = hk
+    ? `\n    ${yamlQuote("geosite:cn,private")}:\n${yamlList(CHINA_DNS_URLS, 6)}`
+    : "";
+  const hkProxies = hk ? buildHkProxies(hk) : "";
+  const finalRules = hk ? buildHkRules(workerHost) : "  - MATCH,DIRECT";
 
   // Apple Intelligence's ChatGPT uses a multi-hop OHTTP relay across several CDNs,
   // so its region check uses whatever IP reaches Apple. Proxy the relay + Apple
@@ -525,30 +658,29 @@ dns:
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16${buildFakeIpFilter(includeTailscale)}
   default-nameserver:
-    - 1.1.1.1
-    - 8.8.8.8
+${defaultNameservers.map((ip) => `    - ${ip}`).join("\n")}
   nameserver:
-${yamlList(dnsUrls, 4)}
+${yamlList(nameservers, 4)}
   proxy-server-nameserver:
-${yamlList(dnsUrls, 4)}
+${yamlList(proxyServerNameservers, 4)}
   nameserver-policy:
 ${buildAnthropicDnsPolicy(dnsUrls)}
 ${buildCursorDnsPolicy(dnsUrls)}
-${buildUnityDnsPolicy(dnsUrls)}
+${buildUnityDnsPolicy(dnsUrls)}${hkDnsPolicy}
 ${sniffer}
-proxy-providers:
+${hkProxies}proxy-providers:
   webshare-provider:
     type: http
     url: ${yamlQuote(providerUrl)}
     path: ./proxy_providers/webshare.yaml
     interval: 3600
-    proxy: DIRECT
+    proxy: ${hk ? HK_GROUP : "DIRECT"}
     health-check:
       enable: true
       url: https://www.gstatic.com/generate_204
       interval: 300
 
-${buildProxyGroups()}
+${buildProxyGroups(Boolean(hk))}
 
 rules:
 ${ANTHROPIC_UDP_RULES.map((rule) => `  - ${rule}`).join("\n")}
@@ -564,13 +696,18 @@ ${UNITY_PROXY_KEYWORDS.map((keyword) => `  - DOMAIN-KEYWORD,${keyword},Proxy`).j
 ${UNITY_STORAGE_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
 ${UNITY_STORE_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
 ${UNITY_PROXY_DOMAINS.map((domain) => `  - DOMAIN-SUFFIX,${domain},Proxy`).join("\n")}
-  - MATCH,DIRECT
+${finalRules}
 `;
 }
 
-function buildProviderUrl(requestUrl, token) {
+// In China trip mode the provider file must carry dialer-proxy, so its URL
+// carries hk=1 too.
+function buildProviderUrl(requestUrl, token, hk) {
   const providerUrl = new URL(PROVIDER_PATH, requestUrl.origin);
   providerUrl.searchParams.set("token", token);
+  if (hk) {
+    providerUrl.searchParams.set("hk", "1");
+  }
   return providerUrl.toString();
 }
 
@@ -591,14 +728,23 @@ export async function handleRequest(request, env) {
   }
 
   const useApi = Boolean(env.WEBSHARE_API_KEY);
+  // China trip option: query only, never a Worker-wide default, so a profile
+  // without hk=1 is always the normal one.
+  const hkMode = parseFlag(url.searchParams.get("hk")) ?? false;
 
   // Full Clash config profile.
   if (url.pathname === CONFIG_PATH) {
     try {
+      const hk = hkMode ? parseHkSecrets(env) : null;
+      const dnsUrls = hk && !String(env.DNS_URL ?? "").trim()
+        ? HK_DEFAULT_DNS_URLS
+        : parseDnsUrls(env.DNS_URL);
       const options = {
         includeApple: resolveFlag(url, env, "apple", "APPLE_INTELLIGENCE"),
         includeTailscale: resolveFlag(url, env, "tailscale", "TAILSCALE"),
-        dnsUrls: parseDnsUrls(env.DNS_URL),
+        dnsUrls,
+        hk,
+        workerHost: url.hostname,
       };
       const headers = {
         ...YAML_HEADERS,
@@ -619,7 +765,9 @@ export async function handleRequest(request, env) {
         }
       }
 
-      return new Response(buildConfigYaml(buildProviderUrl(url, token), options), { headers });
+      return new Response(buildConfigYaml(buildProviderUrl(url, token, hkMode), options), {
+        headers,
+      });
     } catch (error) {
       return new Response(`Converter error: ${error.message}`, { status: 500 });
     }
@@ -627,10 +775,13 @@ export async function handleRequest(request, env) {
 
   // Provider file (proxies only). It contains proxy passwords: private cache only.
   const providerHeaders = { ...YAML_HEADERS, "Cache-Control": "private, max-age=300" };
+  const providerOptions = hkMode ? { dialerProxy: HK_PROXY_NAME } : {};
   try {
     if (useApi) {
       const proxies = await fetchWebshareProxies(env.WEBSHARE_API_KEY);
-      return new Response(convertProxiesToYaml(proxies), { headers: providerHeaders });
+      return new Response(convertProxiesToYaml(proxies, providerOptions), {
+        headers: providerHeaders,
+      });
     }
 
     if (!env.WEBSHARE_URL) {
@@ -647,7 +798,9 @@ export async function handleRequest(request, env) {
       });
     }
 
-    return new Response(convertToYaml(await source.text()), { headers: providerHeaders });
+    return new Response(convertToYaml(await source.text(), providerOptions), {
+      headers: providerHeaders,
+    });
   } catch (error) {
     return new Response(`Converter error: ${error.message}`, { status: 500 });
   }

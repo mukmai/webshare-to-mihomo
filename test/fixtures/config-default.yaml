@@ -1,0 +1,210 @@
+mode: rule
+mixed-port: 7897
+allow-lan: false
+log-level: info
+ipv6: true
+external-controller: ''
+secret: set-your-secret
+unified-delay: true
+
+external-controller-cors:
+  allow-private-network: true
+  allow-origins:
+    - tauri://localhost
+    - http://tauri.localhost
+    - https://yacd.metacubex.one
+    - https://metacubex.github.io
+    - https://board.zash.run.place
+
+tun:
+  enable: false
+  stack: gvisor
+  auto-route: true
+  strict-route: false
+  auto-detect-interface: true
+  dns-hijack:
+    - any:53
+
+external-controller-pipe: \\.\pipe\verge-mihomo
+
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: true
+  respect-rules: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - "https://cloudflare-dns.com/dns-query"
+    - "https://dns.google/dns-query"
+  proxy-server-nameserver:
+    - "https://cloudflare-dns.com/dns-query"
+    - "https://dns.google/dns-query"
+  nameserver-policy:
+    "geosite:anthropic":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "anthropic.com.cdn.cloudflare.net":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "anthropic.auth0.com":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "anthropic-com.ghost.io":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "+.statsigapi.net":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "+.intercom.io":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "+.intercomcdn.com":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "cdn.usefathom.com":
+      - "https://cloudflare-dns.com/dns-query#Anthropic"
+      - "https://dns.google/dns-query#Anthropic"
+    "+.cursor.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursor.sh":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursorapi.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursor-cdn.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.cursorvm.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.unity.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.unity3d.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.unity3dusercontent.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.plasticscm.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.storage.googleapis.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.coveo.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.amplitude.com":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+    "+.clarity.ms":
+      - "https://cloudflare-dns.com/dns-query#Proxy"
+      - "https://dns.google/dns-query#Proxy"
+
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  override-destination: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+  skip-domain:
+    - "+.push.apple.com"
+
+proxy-providers:
+  webshare-provider:
+    type: http
+    url: "https://proxy.example/webshare.yaml?token=access-secret"
+    path: ./proxy_providers/webshare.yaml
+    interval: 3600
+    proxy: DIRECT
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+
+proxy-groups:
+  - name: Proxy
+    type: select
+    use:
+      - webshare-provider
+  - name: Anthropic
+    type: select
+    proxies:
+      - Proxy
+    use:
+      - webshare-provider
+
+rules:
+  - AND,((NETWORK,UDP),(GEOSITE,anthropic)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN,anthropic.com.cdn.cloudflare.net)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN,anthropic.auth0.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN,anthropic-com.ghost.io)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-KEYWORD,datadog)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-KEYWORD,sentry)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,statsigapi.net)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-KEYWORD,sift)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,intercom.io)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,intercomcdn.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN,cdn.usefathom.com)),REJECT
+  - AND,((NETWORK,UDP),(IP-CIDR,160.79.104.0/21,no-resolve)),REJECT
+  - AND,((NETWORK,UDP),(IP-CIDR6,2607:6bc0::/32,no-resolve)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursor.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursor.sh)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursorapi.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursor-cdn.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,cursorvm.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity3d.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,unity3dusercontent.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,plasticscm.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,storage.googleapis.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,coveo.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,amplitude.com)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-SUFFIX,clarity.ms)),REJECT
+  - AND,((NETWORK,UDP),(DOMAIN-KEYWORD,unity-assetstore)),REJECT
+  - GEOSITE,openai,Proxy
+  - GEOSITE,anthropic,Anthropic
+  - DOMAIN,anthropic.com.cdn.cloudflare.net,Anthropic
+  - DOMAIN,anthropic.auth0.com,Anthropic
+  - DOMAIN,anthropic-com.ghost.io,Anthropic
+  - DOMAIN-KEYWORD,datadog,Anthropic
+  - DOMAIN-KEYWORD,sentry,Anthropic
+  - DOMAIN-SUFFIX,statsigapi.net,Anthropic
+  - DOMAIN-KEYWORD,sift,Anthropic
+  - DOMAIN-SUFFIX,intercom.io,Anthropic
+  - DOMAIN-SUFFIX,intercomcdn.com,Anthropic
+  - DOMAIN,cdn.usefathom.com,Anthropic
+  - IP-CIDR,160.79.104.0/21,Anthropic,no-resolve
+  - IP-CIDR6,2607:6bc0::/32,Anthropic,no-resolve
+  - GEOSITE,google-gemini,Proxy
+  - DOMAIN-SUFFIX,cursor.com,Proxy
+  - DOMAIN-SUFFIX,cursor.sh,Proxy
+  - DOMAIN-SUFFIX,cursorapi.com,Proxy
+  - DOMAIN-SUFFIX,cursor-cdn.com,Proxy
+  - DOMAIN-SUFFIX,cursorvm.com,Proxy
+  - DOMAIN-SUFFIX,unity.cn,REJECT
+  - DOMAIN-SUFFIX,unitychina.cn,REJECT
+  - DOMAIN-SUFFIX,u3d.cn,REJECT
+  - DOMAIN-SUFFIX,cdn-china.unity.com,REJECT
+  - DOMAIN-KEYWORD,unity-assetstore,Proxy
+  - DOMAIN-SUFFIX,storage.googleapis.com,Proxy
+  - DOMAIN-SUFFIX,coveo.com,Proxy
+  - DOMAIN-SUFFIX,amplitude.com,Proxy
+  - DOMAIN-SUFFIX,clarity.ms,Proxy
+  - DOMAIN-SUFFIX,unity.com,Proxy
+  - DOMAIN-SUFFIX,unity3d.com,Proxy
+  - DOMAIN-SUFFIX,unity3dusercontent.com,Proxy
+  - DOMAIN-SUFFIX,plasticscm.com,Proxy
+  - MATCH,DIRECT

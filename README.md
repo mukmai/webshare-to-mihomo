@@ -57,6 +57,7 @@ your access token are stored as Cloudflare secrets, never in the code.
 | Tailscale | `?tailscale=1` or `TAILSCALE=true` | Keeps tailnet traffic and `*.ts.net` names away from Mihomo so a Tailscale app can run next to it |
 | Custom DNS (e.g. NextDNS) | `DNS_URL=https://dns.nextdns.io/<id>/<device>` | Uses your resolver instead of the public Cloudflare + Google DoH defaults |
 | Apple Intelligence | `?apple=1` or `APPLE_INTELLIGENCE=true` | Also proxies the relay that Apple Intelligence uses for ChatGPT |
+| China trip (home route) | `?hk=1` plus the `HK_*` secrets | Sends everything except mainland China through your own VLESS server at home, and dials Webshare through it |
 
 See [docs/optional-features.md](docs/optional-features.md).
 
@@ -108,6 +109,7 @@ Cloudflare **secrets** (Worker → Settings → Variables and Secrets → type *
 | `ACCESS_TOKEN` | yes | Long random string. Every request must carry it as `?token=`. Use letters and digits only. |
 | `WEBSHARE_URL` | TXT mode | Your Webshare proxy-list download URL. |
 | `WEBSHARE_API_KEY` | API mode | Webshare API key. When set, it is used instead of `WEBSHARE_URL`. |
+| `HK_SERVER`, `HK_UUID`, `HK_PATH`, `HK_HOST` | `hk=1` only | Your home VLESS server: address, client UUID, WebSocket path, and TLS/`Host` hostname. See [China trip](docs/optional-features.md#china-trip-home-route). |
 
 Optional **variables** (type *Text* or *Secret*):
 
@@ -120,6 +122,8 @@ Optional **variables** (type *Text* or *Secret*):
 **Query parameters** on `/config.yaml` override the variables for that one
 profile: `tailscale=1|0` and `apple=1|0`. For example, a laptop that runs
 Tailscale can import `…&tailscale=1` while your phone imports the plain URL.
+`hk=1` is a query parameter only: it has no variable, so the plain URL is
+always the normal profile.
 
 ## Repository layout
 

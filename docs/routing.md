@@ -34,6 +34,28 @@ rules:
   - MATCH,DIRECT
 ```
 
+### With `hk=1`
+
+The [China trip option](optional-features.md#china-trip-home-route) keeps every
+rule above in place and replaces `MATCH,DIRECT` with:
+
+```yaml
+  - DOMAIN,<this Worker's host>,HK
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+  - IP-CIDR6,fc00::/7,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,HK
+```
+
+`Proxy` and `Anthropic` still pick the Webshare node. The provider file then
+dials each node through `HK Home`.
+
 ## Groups
 
 ```yaml

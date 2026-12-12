@@ -16,6 +16,7 @@ A query parameter overrides the variable. `1/true/yes/on` turn a feature on;
 - [Tailscale](#tailscale)
 - [Custom DNS (e.g. NextDNS)](#custom-dns-eg-nextdns)
 - [Apple Intelligence](#apple-intelligence)
+- [China trip (home route)](#china-trip-home-route)
 
 ---
 
@@ -170,3 +171,108 @@ a third-party VPN at all.
 
 The list lives in `APPLE_PROXY_DOMAINS` in `src/converter.js`.
 `config-example.yaml` has the same rules commented out.
+
+---
+
+## China trip (home route)
+
+**Turn on:** `&hk=1`, and set the four `HK_*` secrets. There is no
+deployment-wide variable: a profile without `hk=1` is always the normal one.
+
+Use this when you travel to mainland China and run your own VLESS server at
+home (outside China), reached over WebSocket and TLS on port 443. A typical
+setup is Xray behind a Cloudflare Tunnel, so the home router keeps every port
+closed. Webshare's HTTP nodes can't be used directly from China, so this
+option chains them behind the home server.
+
+| Traffic | Normal profile | With `hk=1` |
+| --- | --- | --- |
+| ChatGPT, Gemini, Claude, Cursor, Unity | Webshare | Webshare, **dialled through home** |
+| Mainland China and LAN | `DIRECT` | `DIRECT` |
+| Everything else | `DIRECT` | **`HK` group → `HK Home`** (exits from your home IP) |
+
+Keep two profiles in Stash or Clash Verge, the normal URL and the `&hk=1` URL,
+and switch between them.
+
+### Secrets
+
+Set these as **Secrets** on the Worker. Never commit them.
+
+| Name | Value |
+| --- | --- |
+| `HK_SERVER` | Address the app dials: your tunnel hostname, or a fast Cloudflare IP |
+| `HK_UUID` | The VLESS client UUID for this device |
+| `HK_PATH` | The WebSocket path, starting with `/` |
+| `HK_HOST` | Your tunnel hostname. Used as the TLS SNI and the WebSocket `Host` |
+
+If any is missing or malformed, `hk=1` returns a `500` naming the variable
+instead of a broken profile.
+
+### What it adds
+
+- A `HK Home` node (`type: vless`, `network: ws`, `tls: true`). It carries both
+  `servername` (read by Mihomo) and `sni` (read by Stash).
+- A `HK` select group: `HK Home`, then `DIRECT`. Pick `DIRECT` to send
+  "everything else" direct again without switching profiles.
+- The provider URL gains `&hk=1`, and every Webshare node in it gets
+  `dialer-proxy: "HK Home"`. Stash only reads `dialer-proxy` inside the
+  provider file (**Stash 3.6 or newer**). Mihomo also downloads the provider
+  through `HK`.
+- Every existing rule stays first and unchanged. `MATCH,DIRECT` is replaced by:
+
+  ```yaml
+    - DOMAIN,<this Worker's host>,HK    # *.workers.dev is blocked in China
+    - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+    # ...the other private and link-local ranges
+    - GEOSITE,cn,DIRECT
+    - GEOIP,CN,DIRECT,no-resolve
+    - MATCH,HK
+  ```
+
+  `GEOIP,CN` uses `no-resolve`, so no connection waits on a DNS lookup first.
+  A China site missing from `geosite:cn` then goes through home: slower, but
+  it works.
+
+### DNS
+
+The default public resolvers are blocked or unreliable in mainland China, so
+`hk=1` changes them:
+
+| Setting | With `hk=1` |
+| --- | --- |
+| `default-nameserver` | `223.5.5.5`, `119.29.29.29` (AliDNS, DNSPod) |
+| `nameserver` | `https://1.1.1.1/dns-query#HK`, `https://8.8.8.8/dns-query#HK`, or your `DNS_URL` with `#HK` |
+| `proxy-server-nameserver` | AliDNS and DNSPod over DoH |
+| `nameserver-policy` | the usual Claude, Cursor and Unity entries, plus `geosite:cn,private` → AliDNS and DNSPod |
+
+Mihomo sends the `#HK` lookups through home. Stash doesn't document the `#…`
+suffix, so on Stash those lookups may go direct and fail. That is acceptable:
+Stash sends hostnames to the proxy, which resolves them at home, and none of
+the `hk=1` rules needs a resolved IP.
+
+IPv6 stays on. If your home server exits over IPv4 only, an app that connects
+to a foreign IPv6 address (not a hostname) through `HK` will fail. Apps that
+use hostnames are unaffected.
+
+### Custom domain
+
+`*.workers.dev` is blocked in mainland China. Add a
+[custom domain](setup.md#optional-custom-domain) (for example
+`sub.example.com`) and import the `&hk=1` profile from it. The profile then
+sends that domain through `HK`.
+
+### Before you leave
+
+1. Add the custom domain, and import
+   `https://<custom domain>/config.yaml?token=…&hk=1` as a second profile.
+2. Select it once while you are still outside China, so the GeoSite and GeoIP
+   data (downloaded from GitHub, which is blocked in China) and the provider
+   are cached.
+3. In China, refresh the profile only while it is connected.
+4. Test on mobile data:
+
+   | Check | Expected |
+   | --- | --- |
+   | ipinfo.io | your home IP |
+   | chat.openai.com (or an IP check through `Proxy`) | a Webshare IP |
+   | baidu.com | loads directly |

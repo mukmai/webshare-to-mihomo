@@ -14,3 +14,9 @@ WEBSHARE_URL=https://proxy.webshare.io/api/v2/proxy/list/download/REPLACE_ME/-/a
 # TAILSCALE=true
 # APPLE_INTELLIGENCE=true
 # DNS_URL=https://dns.nextdns.io/<profile-id>/<device-name>
+
+# China trip option (?hk=1): your home VLESS + WebSocket + TLS server.
+# HK_SERVER=home.example.com
+# HK_UUID=00000000-0000-4000-8000-000000000000
+# HK_PATH=/your-websocket-path
+# HK_HOST=home.example.com

@@ -187,9 +187,17 @@ Your host is `https://<project>.pages.dev`. `public/_routes.json` sends only
 
 ### Optional: custom domain
 
-If `*.workers.dev` is slow or unreachable from your network, add your own domain:
-**Worker → Settings → Domains & Routes → Add → Custom domain**. The domain must be
-on your Cloudflare account.
+If `*.workers.dev` is slow or unreachable from your network, add your own domain.
+`*.workers.dev` is blocked in mainland China, so the
+[China trip option](optional-features.md#china-trip-home-route) needs one.
+
+1. The domain must use Cloudflare DNS on your account.
+2. Open **Workers & Pages → your Worker → Settings → Domains & Routes → Add →
+   Custom domain**.
+3. Enter a subdomain, for example `sub.example.com`. Cloudflare creates the DNS
+   record and certificate.
+4. Use `https://sub.example.com/config.yaml?token=…` in your apps. The profile
+   points its provider at the same host automatically.
 
 ## 6. Test your URLs
 
@@ -272,6 +280,7 @@ parameter, or for every profile with a Cloudflare variable.
 | [Tailscale side-by-side](optional-features.md#tailscale) | `&tailscale=1` | `TAILSCALE=true` |
 | [Custom DNS / NextDNS](optional-features.md#custom-dns-eg-nextdns) | — | `DNS_URL=https://...` |
 | [Apple Intelligence](optional-features.md#apple-intelligence) | `&apple=1` | `APPLE_INTELLIGENCE=true` |
+| [China trip (home route)](optional-features.md#china-trip-home-route) | `&hk=1` | — (needs the `HK_*` secrets) |
 
 A query parameter always beats the variable. For example, `&tailscale=0` turns
 Tailscale off for one device even when `TAILSCALE=true`.

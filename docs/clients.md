@@ -238,6 +238,20 @@ Open the policy groups, then:
 - In API mode, Stash shows your Webshare bandwidth and renewal date on the
   Home screen.
 
+### A second profile for China trips
+
+With the [China trip option](optional-features.md#china-trip-home-route) set
+up, download a second configuration from the same URL plus `&hk=1`, using your
+custom domain:
+
+```text
+https://sub.example.com/config.yaml?token=YOUR_ACCESS_TOKEN&hk=1
+```
+
+Select it in the configuration list to switch, and select the normal one to
+switch back. It needs Stash 3.6 or newer. In the policy groups, `HK` should be
+on `HK Home`.
+
 ### Notes for iPhone
 
 - **Tailscale:** iOS runs only one VPN at a time, so Stash and the Tailscale
